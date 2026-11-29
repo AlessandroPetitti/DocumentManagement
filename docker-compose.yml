@@ -1,0 +1,17 @@
+# MongoDB for local development (used by the Document Service). The .NET services are started with `dotnet run` (see README).
+services:
+  mongodb:
+    image: mongo:8.0
+    container_name: document-management-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mongo-data:

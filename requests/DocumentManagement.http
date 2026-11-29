@@ -1,0 +1,92 @@
+### Full flow: login → quote → send → approve → proforma → search
+### Runnable from Visual Studio, Rider or VS Code (REST Client extension).
+
+@identity = http://localhost:5100
+@documents = http://localhost:5200
+
+# @name loginSales
+POST {{identity}}/api/v1/auth/token
+Content-Type: application/json
+
+{ "username": "sales", "password": "Sales#2026" }
+
+###
+
+# @name loginManager
+POST {{identity}}/api/v1/auth/token
+Content-Type: application/json
+
+{ "username": "manager", "password": "Manager#2026" }
+
+###
+@salesToken = {{loginSales.response.body.$.accessToken}}
+@managerToken = {{loginManager.response.body.$.accessToken}}
+
+# @name createQuote
+POST {{documents}}/api/v1/documents
+Authorization: Bearer {{salesToken}}
+Content-Type: application/json
+
+{
+  "type": "Quote",
+  "customer": {
+    "customerId": "CUST-001",
+    "name": "Acme Ltd",
+    "vatNumber": "IT01234567890",
+    "email": "billing@acme.example",
+    "address": "1 Main Street, 20121 Milan"
+  },
+  "currency": "EUR",
+  "items": [
+    { "productCode": "SRV-HOST", "description": "Managed hosting (12 months)", "quantity": 1, "unitPrice": 1200, "discountPercent": 10, "vatRate": 22 },
+    { "productCode": "SRV-SSL", "description": "SSL certificate", "quantity": 2, "unitPrice": 49.90, "discountPercent": 0, "vatRate": 22 }
+  ],
+  "terms": { "validUntil": "2027-01-31" }
+}
+
+###
+@quoteId = {{createQuote.response.body.$.id}}
+
+GET {{documents}}/api/v1/documents/{{quoteId}}
+Authorization: Bearer {{salesToken}}
+
+###
+
+POST {{documents}}/api/v1/documents/{{quoteId}}/send
+Authorization: Bearer {{salesToken}}
+
+###
+
+POST {{documents}}/api/v1/documents/{{quoteId}}/approve
+Authorization: Bearer {{managerToken}}
+
+###
+
+# @name generateProforma
+POST {{documents}}/api/v1/documents/{{quoteId}}/derived-documents
+Authorization: Bearer {{salesToken}}
+Content-Type: application/json
+
+{
+  "targetType": "Proforma",
+  "terms": { "paymentTerms": "Bank transfer, 30 days from invoice date", "paymentDueDate": "2027-01-31" }
+}
+
+###
+
+GET {{documents}}/api/v1/documents?sourceDocumentId={{quoteId}}
+Authorization: Bearer {{salesToken}}
+
+###
+
+GET {{documents}}/api/v1/documents?type=Quote&status=Approved&customerName=acme&page=1&pageSize=20
+Authorization: Bearer {{salesToken}}
+
+###
+
+# Expected error 422: a quote cannot generate another quote (derivation not allowed)
+POST {{documents}}/api/v1/documents/{{quoteId}}/derived-documents
+Authorization: Bearer {{salesToken}}
+Content-Type: application/json
+
+{ "targetType": "Quote" }
